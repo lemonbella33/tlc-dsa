@@ -846,7 +846,8 @@
 </head>
 <body>
     <div class="container">
-        <div class="header">
+        <div class="header" style="position:relative;">
+            <button onclick="logout()" style="position:absolute;top:15px;right:15px;background:#eee;border:none;border-radius:8px;padding:8px 14px;font-size:12px;cursor:pointer;color:#555;">🔓 로그아웃</button>
             <h1>폐이식 TLC 계산기 + DSA 탐지</h1>
             <p class="subtitle">Lung Transplant TLC Calculator with DSA Detection</p>
         </div>
@@ -1034,8 +1035,6 @@
             </div>
             <div id="pwSection" style="display:none;margin-top:18px;">
                 <div style="max-width:360px;">
-                    <input type="password" id="pwCurrent" class="pw-input" placeholder="현재 비밀번호" style="margin-bottom:10px;">
-                    <div id="pwError1" class="pw-error">현재 비밀번호가 틀렸습니다.</div>
                     <input type="password" id="pwNew" class="pw-input" placeholder="새 비밀번호" style="margin-bottom:10px;">
                     <input type="password" id="pwConfirm" class="pw-input" placeholder="새 비밀번호 확인" style="margin-bottom:10px;">
                     <div id="pwError2" class="pw-error">새 비밀번호가 일치하지 않습니다.</div>
@@ -1086,23 +1085,28 @@
 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <script>
         // ===== Supabase 설정 =====
         const SUPABASE_URL = 'https://nzexffbacnevglcklaln.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im56ZXhmZmJhY25ldmdsY2tsYWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYxODgyNjUsImV4cCI6MjA5MTc2NDI2NX0.acsHs1hAp4dNXNvG-d3PtMJYya11L6rXJPr9PXaw2BM';
 
-        const sbHeaders = {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
-            'Prefer': 'return=representation'
-        };
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
         async function sbFetch(path, options = {}) {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            const token = session ? session.access_token : SUPABASE_KEY;
+            const headers = {
+                'Content-Type': 'application/json',
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${token}`,
+                'Prefer': 'return=representation',
+                ...(options.headers || {})
+            };
             const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
                 ...options,
-                headers: { ...sbHeaders, ...(options.headers || {}) }
+                headers
             });
             if (!res.ok) {
                 const err = await res.text();
@@ -1114,47 +1118,56 @@
         }
         // ==========================
 
-        // 🔒 비밀번호 보호 (Supabase 기반)
+        // 🔒 로그인 보호 (Supabase Auth 기반)
         async function initAuth() {
-            const isAuthenticated = sessionStorage.getItem('authenticated') === 'true';
-            if (isAuthenticated) return true;
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session) return true;
 
-            const userPassword = prompt("🔐 비밀번호를 입력하세요:");
-            if (userPassword === null) { showAuthError(); return false; }
-
-            try {
-                const data = await sbFetch('app_config?key=eq.password&select=value');
-                const correctPw = data.length > 0 ? data[0].value : '123';
-                if (userPassword !== correctPw) { showAuthError(); return false; }
-            } catch(e) {
-                if (userPassword !== '123') { showAuthError(); return false; }
-            }
-
-            sessionStorage.setItem('authenticated', 'true');
-            return true;
+            showLoginScreen();
+            return false;
         }
 
-        function showAuthError() {
+        function showLoginScreen(errorMessage) {
             document.body.innerHTML = `
                 <div style="display:flex;justify-content:center;align-items:center;height:100vh;
                             background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
                             font-family:'Segoe UI',sans-serif;">
-                    <div style="background:white;padding:50px;border-radius:20px;
-                                box-shadow:0 10px 30px rgba(0,0,0,0.3);text-align:center;">
-                        <div style="font-size:80px;margin-bottom:20px;">🔒</div>
-                        <h1 style="color:#e74c3c;margin-bottom:15px;">접근 권한이 없습니다</h1>
-                        <p style="color:#7f8c8d;font-size:18px;">올바른 비밀번호를 입력해주세요.</p>
-                        <button onclick="location.reload()"
-                                style="margin-top:30px;padding:15px 40px;background:#667eea;
-                                       color:white;border:none;border-radius:10px;
-                                       font-size:16px;cursor:pointer;font-weight:600;">
-                            다시 시도
-                        </button>
+                    <div style="background:white;padding:40px;border-radius:20px;
+                                box-shadow:0 10px 30px rgba(0,0,0,0.3);text-align:center;width:90%;max-width:360px;">
+                        <div style="font-size:60px;margin-bottom:15px;">🔒</div>
+                        <h1 style="color:#2c3e50;font-size:1.3em;margin-bottom:20px;">로그인이 필요합니다</h1>
+                        <input id="loginEmail" type="email" placeholder="이메일" autocomplete="username"
+                            style="width:100%;padding:12px;margin-bottom:10px;border:2px solid #e0e0e0;border-radius:8px;font-size:15px;box-sizing:border-box;">
+                        <input id="loginPassword" type="password" placeholder="비밀번호" autocomplete="current-password"
+                            style="width:100%;padding:12px;margin-bottom:10px;border:2px solid #e0e0e0;border-radius:8px;font-size:15px;box-sizing:border-box;">
+                        <div id="loginError" style="color:#e74c3c;font-size:0.9em;margin-bottom:10px;display:${errorMessage ? 'block' : 'none'};">${errorMessage || ''}</div>
+                        <button id="loginBtn" style="width:100%;padding:14px;background:#667eea;color:white;
+                            border:none;border-radius:10px;font-size:16px;cursor:pointer;font-weight:600;">로그인</button>
                     </div>
                 </div>`;
+
+            const doLogin = async () => {
+                const email = document.getElementById('loginEmail').value.trim();
+                const password = document.getElementById('loginPassword').value;
+                const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                if (error) {
+                    showLoginScreen('이메일 또는 비밀번호가 올바르지 않습니다.');
+                    return;
+                }
+                location.reload();
+            };
+            document.getElementById('loginBtn').onclick = doLogin;
+            document.getElementById('loginPassword').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') doLogin();
+            });
         }
 
-        // 비밀번호 변경 (Supabase 저장)
+        async function logout() {
+            await supabaseClient.auth.signOut();
+            location.reload();
+        }
+
+        // 비밀번호 변경 (Supabase Auth)
         function togglePwSection() {
             const section = document.getElementById('pwSection');
             const arrow = document.getElementById('pwArrow');
@@ -1164,33 +1177,24 @@
         }
 
         async function changePassword() {
-            const current = document.getElementById('pwCurrent').value;
             const newPw = document.getElementById('pwNew').value;
             const confirm = document.getElementById('pwConfirm').value;
 
-            ['pwError1','pwError2','pwError3','pwSuccess'].forEach(id =>
+            ['pwError2','pwError3','pwSuccess'].forEach(id =>
                 document.getElementById(id).style.display = 'none');
 
             if (!newPw) { document.getElementById('pwError3').style.display = 'block'; return; }
             if (newPw !== confirm) { document.getElementById('pwError2').style.display = 'block'; return; }
 
-            try {
-                const data = await sbFetch('app_config?key=eq.password&select=value');
-                const correctPw = data.length > 0 ? data[0].value : '123';
-                if (current !== correctPw) { document.getElementById('pwError1').style.display = 'block'; return; }
-
-                await sbFetch('app_config?key=eq.password', {
-                    method: 'PATCH',
-                    body: JSON.stringify({ value: newPw })
-                });
-
-                document.getElementById('pwCurrent').value = '';
-                document.getElementById('pwNew').value = '';
-                document.getElementById('pwConfirm').value = '';
-                document.getElementById('pwSuccess').style.display = 'block';
-            } catch(e) {
-                alert('비밀번호 변경에 실패했습니다.');
+            const { error } = await supabaseClient.auth.updateUser({ password: newPw });
+            if (error) {
+                alert('비밀번호 변경에 실패했습니다: ' + error.message);
+                return;
             }
+
+            document.getElementById('pwNew').value = '';
+            document.getElementById('pwConfirm').value = '';
+            document.getElementById('pwSuccess').style.display = 'block';
         }
         let recipients = [];
         let recipientsA = [];
