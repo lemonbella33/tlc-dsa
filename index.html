@@ -846,8 +846,10 @@
 </head>
 <body>
     <div class="container">
-        <div class="header" style="position:relative;">
-            <button onclick="logout()" style="position:absolute;top:15px;right:15px;background:#eee;border:none;border-radius:8px;padding:8px 14px;font-size:12px;cursor:pointer;color:#555;">🔓 로그아웃</button>
+        <div class="header">
+            <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+                <button onclick="logout()" style="background:#eee;border:none;border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;color:#555;white-space:nowrap;">🔓 로그아웃</button>
+            </div>
             <h1>폐이식 TLC 계산기 + DSA 탐지</h1>
             <p class="subtitle">Lung Transplant TLC Calculator with DSA Detection</p>
         </div>
@@ -1119,12 +1121,25 @@
         // ==========================
 
         // 🔒 로그인 보호 (Supabase Auth 기반)
+        const SESSION_TIMEOUT_MS = 14 * 24 * 60 * 60 * 1000; // 2주 미사용 시 자동 로그아웃
+
         async function initAuth() {
             const { data: { session } } = await supabaseClient.auth.getSession();
-            if (session) return true;
+            if (!session) {
+                showLoginScreen();
+                return false;
+            }
 
-            showLoginScreen();
-            return false;
+            const lastActivity = Number(localStorage.getItem('lastActivity') || 0);
+            if (lastActivity && Date.now() - lastActivity > SESSION_TIMEOUT_MS) {
+                await supabaseClient.auth.signOut();
+                localStorage.removeItem('lastActivity');
+                showLoginScreen('일정 시간 사용이 없어 자동 로그아웃되었습니다. 다시 로그인해주세요.');
+                return false;
+            }
+
+            localStorage.setItem('lastActivity', Date.now().toString());
+            return true;
         }
 
         function showLoginScreen(errorMessage) {
@@ -1154,6 +1169,7 @@
                     showLoginScreen('이메일 또는 비밀번호가 올바르지 않습니다.');
                     return;
                 }
+                localStorage.setItem('lastActivity', Date.now().toString());
                 location.reload();
             };
             document.getElementById('loginBtn').onclick = doLogin;
@@ -1163,6 +1179,7 @@
         }
 
         async function logout() {
+            localStorage.removeItem('lastActivity');
             await supabaseClient.auth.signOut();
             location.reload();
         }
